@@ -121,7 +121,7 @@ export function buildMiddlewareConfig(protectedRoutes?: string[]) {
  * Crea un middleware de SSO que:
  *  - Verifica si la ruta requiere auth (según prefijos / heurística).
  *  - Si no requiere auth, deja pasar.
- *  - Si requiere auth y NO hay sesión => redirige a login con callbackUrl.
+ *  - Si requiere auth y NO hay sesión => redirige a login con returnTo en el redirect_uri.
  *  - No realiza ningún refresco automático de tokens.
  */
 export function createSSOMiddleware(options?: SSOInitOptions) {
@@ -144,9 +144,9 @@ export function createSSOMiddleware(options?: SSOInitOptions) {
     const hasSession = Boolean(session.tokens?.accessToken);
 
     if (!hasSession) {
-      const loginUrl = new URL(getLoginUrl());
-      loginUrl.searchParams.set("callbackUrl", req.url);
-      return NextResponse.redirect(loginUrl);
+      // La ruta original viaja dentro del redirect_uri (returnTo) para volver a ella tras el login
+      const returnTo = req.nextUrl.pathname + req.nextUrl.search;
+      return NextResponse.redirect(getLoginUrl(returnTo));
     }
 
     const res = NextResponse.next();

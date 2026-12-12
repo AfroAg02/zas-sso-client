@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getRedirectUri, getAppUrl, getErrorRedirectUrl } from "../init-config";
 import { parseRedirectUrl } from "../lib/parse-redirect-url";
+import { RETURN_TO_PARAM, sanitizeReturnTo } from "../lib/return-to";
 import { authenticateWithTokens } from "./server-actions";
 import { SessionData } from "../types";
 import { clearSessionCookies, setSessionCookies } from "../lib/cookies";
@@ -124,7 +125,10 @@ async function handleCallbackPost(request: Request) {
       "\n  → ✅ FLUJO REGISTRO COMPLETO — El usuario está autenticado",
     );
   } else {
-    const redirectUri = getRedirectUri();
+    // Si el login se lanzó desde una ruta concreta, volver a ella;
+    // si no (o no es una ruta relativa válida), al redirectUri configurado.
+    const returnTo = sanitizeReturnTo(url.searchParams.get(RETURN_TO_PARAM));
+    const redirectUri = returnTo ?? getRedirectUri();
     const safeUrl = new URL(parseRedirectUrl(redirectUri, appOrigin));
     safeUrl.searchParams.delete("accessToken");
     safeUrl.searchParams.delete("refreshToken");

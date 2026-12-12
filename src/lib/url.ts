@@ -1,15 +1,23 @@
 import { redirect as nextRedirect } from "next/navigation";
 import { getAppUrl, getregisterCallbackUri, getSsoUrl } from "../init-config";
 import { generateStateBase64Url } from "./crypto";
+import { RETURN_TO_PARAM, sanitizeReturnTo } from "./return-to";
 
 /**
  * Construye la URL de login SSO incluyendo un "state" aleatorio y el redirect de callback.
+ *
+ * Si se pasa `returnTo` (ruta relativa, p. ej. "/pedidos/123?tab=2"), se incrusta
+ * en el propio redirect_uri (`/api/sso/callback?returnTo=...`). El login SSO postea
+ * los tokens a ese redirect_uri tal cual, y el callback devuelve al usuario a esa ruta.
  */
-export const getLoginUrl = () => {
+export const getLoginUrl = (returnTo?: string | null) => {
   const state = generateStateBase64Url();
   const url = new URL(`${getSsoUrl()}`);
   url.searchParams.set("state", state);
-  const redirectUri = `${getAppUrl()}/api/sso/callback`;
+  const callback = new URL(`${getAppUrl()}/api/sso/callback`);
+  const safeReturnTo = sanitizeReturnTo(returnTo);
+  if (safeReturnTo) callback.searchParams.set(RETURN_TO_PARAM, safeReturnTo);
+  const redirectUri = callback.toString();
   const registerCallbackUri = getregisterCallbackUri();
   if (registerCallbackUri && registerCallbackUri !== "/") {
     url.searchParams.set(
@@ -22,11 +30,13 @@ export const getLoginUrl = () => {
 };
 
 export type RedirectToLoginOptions = {
-  /** Si true, añade la ruta actual como parámetro "from" para uso posterior */
+  /** Si true, tras el login se vuelve a la ruta actual (solo cliente) */
   preservePath?: boolean;
+  /** Ruta explícita a la que volver tras el login (sirve también en server). Tiene prioridad sobre preservePath. */
+  returnTo?: string;
   /** Usa replace() en vez de push/navigation normal (solo cliente) */
   replace?: boolean;
-  /** Nombre de la query donde guardar el path actual (por defecto from) */
+  /** @deprecated Ya no se usa: la ruta viaja dentro del redirect_uri como `returnTo`. */
   fromParamName?: string;
 };
 
@@ -38,28 +48,15 @@ export type RedirectToLoginOptions = {
  * En cliente usa window.location.assign o replace según la opción.
  */
 export function redirectToLogin(opts: RedirectToLoginOptions = {}) {
-  const {
-    preservePath = false,
-    replace = false,
-    fromParamName = "from",
-  } = opts;
-  let loginUrl = getLoginUrl();
+  const { preservePath = false, replace = false, returnTo } = opts;
 
-  if (preservePath) {
-    // Solo añadimos el path actual si estamos en cliente y tenemos window
-    const currentPath =
-      typeof window !== "undefined"
-        ? window.location.pathname + window.location.search
-        : undefined;
-    if (currentPath) {
-      const urlObj = new URL(loginUrl);
-      // Evita sobrescribir si ya existe
-      if (!urlObj.searchParams.get(fromParamName)) {
-        urlObj.searchParams.set(fromParamName, currentPath);
-      }
-      loginUrl = urlObj.toString();
-    }
-  }
+  // La ruta actual solo se conoce en cliente (window)
+  const currentPath =
+    preservePath && typeof window !== "undefined"
+      ? window.location.pathname + window.location.search
+      : undefined;
+
+  const loginUrl = getLoginUrl(returnTo ?? currentPath);
 
   if (typeof window === "undefined") {
     // Entorno server

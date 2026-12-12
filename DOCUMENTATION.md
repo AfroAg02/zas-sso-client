@@ -744,12 +744,15 @@ https://login.zasdistributor.com/login?state=qVt2o9bq3f0Lk1v0iUF7NQ&redirect_uri
 
 | Opción          | Tipo      | Default  | Descripción                                          |
 | --------------- | --------- | -------- | ---------------------------------------------------- |
-| `preservePath`  | `boolean` | `false`  | Guarda la ruta actual como parámetro `from`          |
+| `preservePath`  | `boolean` | `false`  | Tras el login vuelve a la ruta actual (solo cliente) |
+| `returnTo`      | `string`  | —        | Ruta relativa a la que volver tras el login          |
 | `replace`       | `boolean` | `false`  | Usa `window.location.replace()` en vez de `assign()` |
-| `fromParamName` | `string`  | `"from"` | Nombre del parámetro de query para la ruta actual    |
+| `fromParamName` | `string`  | —        | Obsoleto, se ignora                                  |
 
 - **Server**: Llama a `nextRedirect(loginUrl)` (lanza excepción controlada)
 - **Client**: Llama a `window.location.assign(loginUrl)` o `replace(loginUrl)`
+
+**Volver a la ruta original (`returnTo`)**: la ruta viaja dentro del `redirect_uri` (`/api/sso/callback?returnTo=%2Fpedidos%2F123`). El login SSO postea los tokens a ese `redirect_uri` sin tocarlo y el callback redirige a `returnTo`. Solo se aceptan rutas relativas del mismo origin (`/...`, nunca `//host` ni URLs absolutas); si no hay o no es válida, se usa `redirectUri`. El middleware lo hace solo; en cliente usa `redirectToLogin({ preservePath: true })`.
 
 ### 9.3. parse-redirect-url.ts — Validación de Redirects
 
@@ -939,7 +942,7 @@ function createSSOMiddleware(
 4. **Si está protegida**:
    a. Lee la cookie de sesión
    b. Llama a `processSession(encryptedCookie)` para descifrar
-   c. Si no hay `accessToken` válido → redirige a `getLoginUrl()` con `callbackUrl`
+   c. Si no hay `accessToken` válido → redirige a `getLoginUrl(returnTo)` con la ruta original dentro del `redirect_uri`
    d. Si hay sesión válida → `NextResponse.next()`
    e. Si la sesión fue refrescada (actualmente siempre `false`) → reescribe la cookie
 
@@ -1483,7 +1486,7 @@ flowchart TD
     B -->|No| C[NextResponse.next]
     B -->|Sí| D[Leer cookie de sesión]
     D --> E{Cookie existe?}
-    E -->|No| F[Redirect a login SSO<br/>con callbackUrl]
+    E -->|No| F[Redirect a login SSO<br/>con returnTo]
     E -->|Sí| G[processSession<br/>descifrar cookie]
     G --> H{accessToken válido?}
     H -->|No| F
